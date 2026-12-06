@@ -43,8 +43,8 @@ static void read_comm(uint64_t proc_addr, const KRWOffsets *off, char *out, size
     }
 }
 
-// 从 proc 拿到 task / vm_map，填充 ProcHandle
-static int fill_handle(uint64_t proc_addr, const KRWOffsets *off, ProcHandle *out)
+// 从 proc 拿到 task / vm_map，填充 AXProcHandle
+static int fill_handle(uint64_t proc_addr, const KRWOffsets *off, AXProcHandle *out)
 {
     if (!off || !out) return 0;
     memset(out, 0, sizeof(*out));
@@ -66,7 +66,7 @@ static int fill_handle(uint64_t proc_addr, const KRWOffsets *off, ProcHandle *ou
     return 1;
 }
 
-int ProcFindByName(const char *name, ProcHandle *out)
+int ProcFindByName(const char *name, AXProcHandle *out)
 {
     if (!name || !out) return 0;
     if (!KRWIsReady()) {
@@ -112,7 +112,7 @@ int ProcFindByName(const char *name, ProcHandle *out)
     return 0;
 }
 
-int ProcFindByPid(int32_t pid, ProcHandle *out)
+int ProcFindByPid(int32_t pid, AXProcHandle *out)
 {
     if (!out) return 0;
     if (!KRWIsReady()) return 0;
@@ -134,7 +134,7 @@ int ProcFindByPid(int32_t pid, ProcHandle *out)
     return 0;
 }
 
-int ProcListAll(ProcHandle *out, int maxCount)
+int ProcListAll(AXProcHandle *out, int maxCount)
 {
     if (!out || maxCount <= 0) return 0;
     if (!KRWIsReady()) return 0;
@@ -147,7 +147,7 @@ int ProcListAll(ProcHandle *out, int maxCount)
 
     for (int i = 0; i < PROC_MAX_WALK && n < maxCount; i++) {
         if (!cur) break;
-        ProcHandle h;
+        AXProcHandle h;
         if (fill_handle(cur, off, &h)) {
             out[n++] = h;
         }
@@ -158,7 +158,7 @@ int ProcListAll(ProcHandle *out, int maxCount)
     return n;
 }
 
-int ProcPrepareMemoryAccess(ProcHandle *h)
+int ProcPrepareMemoryAccess(AXProcHandle *h)
 {
     if (!h || !KRWIsReady()) return 0;
     const KRWOffsets *off = KRWGetOffsets();
