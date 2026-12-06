@@ -23,7 +23,7 @@
 @property (nonatomic, strong) CADisplayLink *link;
 @property (nonatomic, assign) CFTimeInterval lastTs;
 @property (nonatomic, assign) uint64_t scanBase;      // 游戏里扫描到的基址
-@property (nonatomic, assign) ProcHandle gameProc;
+@property (nonatomic, assign) AXProcHandle gameProc;
 @property (nonatomic, assign) BOOL gameAttached;
 @end
 
@@ -87,7 +87,7 @@
     [self setStateText:ESPControllerStateFindingGame
                   text:[NSString stringWithFormat:@"查找进程 %@…", procName]];
 
-    ProcHandle h;
+    AXProcHandle h;
     BOOL found = NO;
     for (int retry = 0; retry < 30; retry++) {   // 最多等 30 秒让游戏起来
         if (ProcFindByName([procName UTF8String], &h)) { found = YES; break; }
