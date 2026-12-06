@@ -10,6 +10,7 @@
 #include "ProcFinder.h"
 #include "MemoryReader.h"
 #include "GameOffsets.h"
+#include "LogRedirect.h"
 
 #import <QuartzCore/QuartzCore.h>
 #import <UIKit/UIKit.h>
@@ -70,11 +71,28 @@
 {
     if (self.state == ESPControllerStateRunning) return YES;
 
+    // ★ 第一步：把所有 stderr（含 ClearSword 的 LOG）重定向到文件 + UI
+    //    这样即使手机 panic 重启，日志也已经落盘了
+    NSString *docs = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
+    NSString *logPath = [docs stringByAppendingPathComponent:@"exploit.log"];
+    __weak typeof(self) weakSelf = self;
+    AXLogRedirectStart([logPath UTF8String], ^(const char *line) {
+        NSString *s = [NSString stringWithUTF8String:line];
+        if (s && weakSelf.logHandler) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                weakSelf.logHandler(s);
+            });
+        }
+    });
+    [self log:@"日志文件: %@", logPath];
+    [self log:@"=== 开始 exploit ==="];
+
     [self setStateText:ESPControllerStateKernelInit text:@"初始化内核读写…"];
 
     // 1) 内核读写
     const char *kc = kcpath ? [kcpath UTF8String] : NULL;
     KRWStatus st = KRWInit(kc);
+    AXLogRedirectFlush();
     if (st != KRW_OK) {
         [self setStateText:ESPControllerStateFailed
                       text:[NSString stringWithFormat:@"内核初始化失败（%d）", (int)st]];
@@ -82,6 +100,7 @@
     }
     [self log:@"内核就绪，slide=0x%llx base=0x%llx",
          KRWGetOffsets()->kernel_slide, KRWGetOffsets()->kernel_base];
+    AXLogRedirectFlush();
 
     // 2) 找游戏进程
     [self setStateText:ESPControllerStateFindingGame
