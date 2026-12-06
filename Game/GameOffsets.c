@@ -3,6 +3,7 @@
 //
 
 #include "GameOffsets.h"
+#include "KRW.h"
 #include "MemoryReader.h"
 #include "ProcFinder.h"
 #include <string.h>
