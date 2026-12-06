@@ -80,57 +80,26 @@ targets:
           - "*.h"
           - "*.m"
 
-      # 第三方：ClearSword（setup.sh 拉下来的）
+      # 第三方：ClearSword（内核 R/W，只需要它）
       - path: Vendor/ClearSword
         optional: true
         includes:
           - "**/*.c"
           - "**/*.h"
-          - "**/*.m"
-          - "**/*.mm"
+          - "**/*.cpp"
         excludes:
           - "**/main.c"
-          - "**/main.m"
+          - "**/main.cpp"
           - "**/*.xcodeproj/**"
           - "**/.git/**"
+          - "**/tests/**"
+          - "**/test/**"
 
-      # 第三方：XPF
-      - path: Vendor/XPF
-        optional: true
-        includes:
-          - "**/*.c"
-          - "**/*.h"
-          - "**/*.m"
-          - "**/*.mm"
-        excludes:
-          - "**/main.c"
-          - "**/main.m"
-          - "**/*.xcodeproj/**"
-          - "**/.git/**"
-
-      # 第三方：ChOma（XPF 依赖）
-      - path: Vendor/ChOma
-        optional: true
-        includes:
-          - "**/*.c"
-          - "**/*.h"
-          - "**/*.m"
-          - "**/*.mm"
-        excludes:
-          - "**/main.c"
-          - "**/main.m"
-          - "**/*.xcodeproj/**"
-          - "**/.git/**"
-
-      # 第三方：libplist / libgeneral
-      - path: Vendor/libplist
-        optional: true
-        includes: ["**/*.c", "**/*.h", "**/*.m"]
-        excludes: ["**/test/**", "**/*.xcodeproj/**", "**/.git/**"]
-      - path: Vendor/libgeneral
-        optional: true
-        includes: ["**/*.c", "**/*.h", "**/*.m", "**/*.cpp", "**/*.hpp"]
-        excludes: ["**/test/**", "**/*.xcodeproj/**", "**/.git/**"]
+      # 注意：XPF / ChOma / libplist / libgeneral 暂时排除
+      # 原因：它们依赖链复杂（libgeneral 头文件相对路径问题），
+      #       而内核 R/W 只需要 ClearSword。
+      #       等第一个 IPA 编译成功后，再逐个接回来。
+      # libplist / libgeneral 已排除（见上）
 
     settings:
       base:
@@ -146,12 +115,6 @@ targets:
           - "$(SRCROOT)/Controller"
           - "$(SRCROOT)/Vendor/ClearSword"
           - "$(SRCROOT)/Vendor/ClearSword/include"
-          - "$(SRCROOT)/Vendor/XPF"
-          - "$(SRCROOT)/Vendor/XPF/include"
-          - "$(SRCROOT)/Vendor/ChOma"
-          - "$(SRCROOT)/Vendor/ChOma/include"
-          - "$(SRCROOT)/Vendor/libplist/include"
-          - "$(SRCROOT)/Vendor/libgeneral/include"
         # 库搜索路径
         LIBRARY_SEARCH_PATHS:
           - "$(inherited)"
