@@ -1,0 +1,197 @@
+# project.yml — XcodeGen 工程定义
+#
+# 用 XcodeGen 从这份 YAML 自动生成 .xcodeproj，避免手写 pbxproj 出错
+# 安装：brew install xcodegen
+# 生成：xcodegen generate
+#
+name: AXReplica
+
+options:
+  bundleIdPrefix: com.axreplica
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    # 目标 iOS 17.0 - 18.7.1（ClearSword 的覆盖范围）
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    ARCHS: arm64
+    VALID_ARCHS: arm64
+    ONLY_ACTIVE_ARCH: NO
+    # 关闭 bitcode（新版 Xcode 已移除，这里显式关掉兼容旧版）
+    ENABLE_BITCODE: NO
+    # C 语言设置
+    GCC_C_LANGUAGE_STANDARD: gnu11
+    CLANG_CXX_LANGUAGE_STANDARD: c++17
+    CLANG_ENABLE_MODULES: YES
+    CLANG_ENABLE_OBJC_ARC: YES
+    # 关掉严格检查，避免第三方代码报错
+    CLANG_WARN_DOCUMENTATION_COMMENTS: NO
+    CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER: NO
+    GCC_WARN_UNDECLARED_SELECTOR: NO
+    # 代码签名：不签名（后面用全能签签）
+    CODE_SIGN_IDENTITY: ""
+    CODE_SIGNING_REQUIRED: NO
+    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGN_ENTITLEMENTS: ""
+    # 优化等级
+    GCC_OPTIMIZATION_LEVEL: "2"
+    SWIFT_OPTIMIZATION_LEVEL: "-O"
+    # 关掉 App Thinning，保证 IPA 能直接装
+    THIN_BINARY: NO
+    STRIP_INSTALLED_PRODUCT: NO
+
+targets:
+  AXReplica:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+
+    sources:
+      # 主程序
+      - path: main.m
+      - path: AppDelegate.h
+      - path: AppDelegate.m
+
+      # 内核层
+      - path: Kernel
+        includes:
+          - "*.h"
+          - "*.c"
+
+      # 游戏数据层
+      - path: Game
+        includes:
+          - "*.h"
+          - "*.c"
+
+      # 绘制层
+      - path: ESP
+        includes:
+          - "*.h"
+          - "*.m"
+
+      # 控制器
+      - path: Controller
+        includes:
+          - "*.h"
+          - "*.m"
+
+      # 第三方：ClearSword（setup.sh 拉下来的）
+      - path: Vendor/ClearSword
+        optional: true
+        includes:
+          - "**/*.c"
+          - "**/*.h"
+          - "**/*.m"
+          - "**/*.mm"
+        excludes:
+          - "**/main.c"
+          - "**/main.m"
+          - "**/*.xcodeproj/**"
+          - "**/.git/**"
+
+      # 第三方：XPF
+      - path: Vendor/XPF
+        optional: true
+        includes:
+          - "**/*.c"
+          - "**/*.h"
+          - "**/*.m"
+          - "**/*.mm"
+        excludes:
+          - "**/main.c"
+          - "**/main.m"
+          - "**/*.xcodeproj/**"
+          - "**/.git/**"
+
+      # 第三方：ChOma（XPF 依赖）
+      - path: Vendor/ChOma
+        optional: true
+        includes:
+          - "**/*.c"
+          - "**/*.h"
+          - "**/*.m"
+          - "**/*.mm"
+        excludes:
+          - "**/main.c"
+          - "**/main.m"
+          - "**/*.xcodeproj/**"
+          - "**/.git/**"
+
+      # 第三方：libplist / libgeneral
+      - path: Vendor/libplist
+        optional: true
+        includes: ["**/*.c", "**/*.h", "**/*.m"]
+        excludes: ["**/test/**", "**/*.xcodeproj/**", "**/.git/**"]
+      - path: Vendor/libgeneral
+        optional: true
+        includes: ["**/*.c", "**/*.h", "**/*.m", "**/*.cpp", "**/*.hpp"]
+        excludes: ["**/test/**", "**/*.xcodeproj/**", "**/.git/**"]
+
+    settings:
+      base:
+        INFOPLIST_FILE: Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: com.axreplica.esp
+        PRODUCT_NAME: AXReplica
+        TARGETED_DEVICE_FAMILY: "1,2"
+        # 头文件搜索路径
+        HEADER_SEARCH_PATHS:
+          - "$(SRCROOT)/Kernel"
+          - "$(SRCROOT)/Game"
+          - "$(SRCROOT)/ESP"
+          - "$(SRCROOT)/Controller"
+          - "$(SRCROOT)/Vendor/ClearSword"
+          - "$(SRCROOT)/Vendor/ClearSword/include"
+          - "$(SRCROOT)/Vendor/XPF"
+          - "$(SRCROOT)/Vendor/XPF/include"
+          - "$(SRCROOT)/Vendor/ChOma"
+          - "$(SRCROOT)/Vendor/ChOma/include"
+          - "$(SRCROOT)/Vendor/libplist/include"
+          - "$(SRCROOT)/Vendor/libgeneral/include"
+        # 库搜索路径
+        LIBRARY_SEARCH_PATHS:
+          - "$(inherited)"
+        # 其他链接参数
+        OTHER_LDFLAGS:
+          - "-ObjC"
+          - "-lc++"
+          - "-lz"
+          - "-lbz2"
+          - "-lcompression"
+        # 关掉 Bitcode（新版 Xcode 强制）
+        ENABLE_BITCODE: NO
+        # 关闭 UI 相关警告
+        CLANG_WARN_UNREACHABLE_CODE: NO
+        GCC_WARN_UNUSED_FUNCTION: NO
+        GCC_WARN_UNUSED_VARIABLE: NO
+
+    dependencies:
+      - sdk: Metal.framework
+      - sdk: MetalKit.framework
+      - sdk: QuartzCore.framework
+      - sdk: IOSurface.framework
+      - sdk: IOKit.framework
+      - sdk: UIKit.framework
+      - sdk: Foundation.framework
+      - sdk: Security.framework
+      - sdk: CoreFoundation.framework
+      - sdk: CoreGraphics.framework
+      - sdk: AVFoundation.framework
+      - sdk: libz.tbd
+      - sdk: libbz2.tbd
+      - sdk: libcompression.tbd
+      - sdk: libc++.tbd
+
+schemes:
+  AXReplica:
+    build:
+      targets:
+        AXReplica: all
+    run:
+      config: Release
+    archive:
+      config: Release
