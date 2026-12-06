@@ -39,13 +39,16 @@ fragment float4 esp_fragment(VertexOut in [[stage_in]]) {
 )METAL";
 
 @interface ESPRenderer ()
+{
+    // 动态顶点缓冲（三缓冲，避免等待 GPU）
+    // 注意：ObjC 属性不支持数组类型，所以用实例变量
+    id<MTLBuffer> _vbuf[3];
+}
 @property (nonatomic, strong) CAMetalLayer          *layer;
 @property (nonatomic, strong) id<MTLDevice>          device;
 @property (nonatomic, strong) id<MTLCommandQueue>    queue;
 @property (nonatomic, strong) id<MTLRenderPipelineState> pipeline;
 
-// 动态顶点缓冲（三缓冲，避免等待 GPU）
-@property (nonatomic, strong) id<MTLBuffer>          vbuf[3];
 @property (nonatomic, assign) NSUInteger             vbufIndex;
 @property (nonatomic, assign) NSUInteger             vbufCapacity;   // 容纳多少个顶点
 
@@ -303,8 +306,8 @@ static inline void ESPPushSolidRect(ESPVertex *v, NSUInteger *n,
 
     _lineCount = n / 2;
     if (n == 0) {
-        // 没东西画，只清屏
-        [self presentClearOnly:st->clearColor];
+        // 没东西画，只清屏（clearColor 在 ESPFrameData 里，不在 ESPStyle）
+        [self presentClearOnly:f->clearColor];
         return;
     }
 
