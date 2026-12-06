@@ -33,7 +33,7 @@ extern "C" {
 #endif
 
 /// 准备好对某个进程的内存读取
-int MemReaderAttach(const ProcHandle *h);
+int MemReaderAttach(const AXProcHandle *h);
 
 /// 读目标进程的虚拟内存
 /// @param va    目标进程内的虚拟地址
