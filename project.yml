@@ -90,10 +90,16 @@ targets:
         excludes:
           - "**/main.c"
           - "**/main.cpp"
+          - "**/main.m"
+          - "**/binary.c"
+          - "**/binary.cpp"
           - "**/*.xcodeproj/**"
           - "**/.git/**"
           - "**/tests/**"
           - "**/test/**"
+          - "**/*AppDelegate*"
+          - "**/*SceneDelegate*"
+          - "**/*ViewController*"
 
       # 注意：XPF / ChOma / libplist / libgeneral 暂时排除
       # 原因：它们依赖链复杂（libgeneral 头文件相对路径问题），
