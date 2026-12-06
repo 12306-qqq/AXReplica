@@ -1,8 +1,5 @@
 name: Build IPA
 
-# 触发条件：
-#   · 推送到 main / master 分支
-#   · 手动触发（Actions 页面点 Run workflow）
 on:
   push:
     branches: [ main, master ]
@@ -16,121 +13,140 @@ env:
 jobs:
   build:
     name: Build unsigned IPA
-    runs-on: macos-latest     # Apple Silicon runner（macos-14 标签在当前账号不可用）
+    runs-on: macos-latest
 
     steps:
-      # ─────────────────────────────────────────
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          submodules: recursive
           fetch-depth: 1
 
-      # ─────────────────────────────────────────
-      # 关键步骤：如果仓库里是 zip 包（而不是解压后的源码），自动解压
-      - name: Extract uploaded archive (if any)
+      # ══════════════════════════════════════════════════
+      # 步骤 1：还原源码
+      #   支持三种形式（按优先级）：
+      #     a) axreplica_src.b64 —— base64 编码的 tar.gz（最可靠，无中文名问题）
+      #     b) *.tar.gz —— 直接解压
+      #     c) *.zip —— 解压（可能有中文名兼容问题）
+      # ══════════════════════════════════════════════════
+      - name: Restore source tree
         run: |
-          echo "=== 仓库根目录（解压前）==="
+          echo "=== 当前目录 ==="
           ls -la
           echo ""
-          echo "=== 查找所有 zip ==="
-          FOUND=0
-          while IFS= read -r z; do
-            [ -z "$z" ] && continue
-            echo "→ 发现压缩包: $z"
-            echo "  大小: $(stat -f%z "$z" 2>/dev/null || stat -c%s "$z" 2>/dev/null) 字节"
-            if unzip -o -q "$z" -d . ; then
-              echo "  ✓ 解压成功"
-              FOUND=1
+
+          restored=0
+
+          # ── 方式 a：base64 ──
+          if [ -f "axreplica_src.b64" ]; then
+            echo "→ 发现 axreplica_src.b64，解码还原"
+            b64clean=$(mktemp)
+            tr -d '\r\n \t' < axreplica_src.b64 > "$b64clean"
+            echo "  清理后 base64 长度: $(wc -c < "$b64clean")"
+            if base64 -d -i "$b64clean" > /tmp/src.tar.gz 2>/dev/null || base64 --decode "$b64clean" > /tmp/src.tar.gz 2>/dev/null; then
+              echo "  ✓ base64 解码成功，tar.gz 大小: $(stat -f%z /tmp/src.tar.gz 2>/dev/null || stat -c%s /tmp/src.tar.gz)"
+              if tar -xzf /tmp/src.tar.gz -C . ; then
+                echo "  ✓ 解压成功"
+                restored=1
+              else
+                echo "  ✗ tar 解压失败"
+              fi
             else
-              echo "  ✗ 解压失败（退出码 $?）"
-              echo "  尝试用 Python 解压…"
-              python3 -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall('.')" "$z" && FOUND=1 || echo "  ✗ Python 解压也失败"
+              echo "  ✗ base64 解码失败"
             fi
-          done < <(find . -maxdepth 1 -name "*.zip" -type f)
-          echo ""
-          if [ "$FOUND" = "1" ]; then
-            echo "=== 解压后目录 ==="
-            ls -la
-            echo ""
-            echo "=== 子目录 ==="
-            find . -maxdepth 2 -type d -not -path "./.git*" | sort
-          else
-            echo "⚠ 没有找到可解压的 zip"
           fi
 
-      # ─────────────────────────────────────────
-      # 兼容：如果项目在子目录 AXReplica/ 里，把它提上来
-      - name: Normalize project root
+          # ── 方式 b：tar.gz ──
+          if [ "$restored" = "0" ]; then
+            for t in $(find . -maxdepth 1 -name "*.tar.gz" -type f); do
+              echo "→ 解压 $t"
+              if tar -xzf "$t" -C . ; then restored=1; break; fi
+            done
+          fi
+
+          # ── 方式 c：zip ──
+          if [ "$restored" = "0" ]; then
+            for z in $(find . -maxdepth 1 -name "*.zip" -type f); do
+              echo "→ 解压 $z"
+              if unzip -o -q "$z" -d . ; then restored=1; break; fi
+            done
+          fi
+
+          echo ""
+          echo "=== 还原后目录 ==="
+          ls -la
+          echo ""
+          echo "=== 子目录 ==="
+          find . -maxdepth 2 -type d -not -path "./.git*" | sort
+
+      # ══════════════════════════════════════════════════
+      # 步骤 2：确认 project.yml 就位
+      # ══════════════════════════════════════════════════
+      - name: Locate project.yml
         run: |
           echo "=== 查找 project.yml ==="
-          find . -name "project.yml" -not -path "./.git/*" | head -10
-          echo ""
+          find . -name "project.yml" -not -path "./.git/*" -not -path "./Vendor/*"
 
           if [ ! -f "project.yml" ]; then
-            # 在子目录里找
-            FOUND_YML=$(find . -maxdepth 3 -name "project.yml" -not -path "./.git/*" | head -1)
-            if [ -n "$FOUND_YML" ] && [ "$FOUND_YML" != "./project.yml" ]; then
-              SUBDIR=$(dirname "$FOUND_YML")
-              echo "→ 项目在子目录: $SUBDIR，提到根目录"
+            FOUND=$(find . -maxdepth 3 -name "project.yml" -not -path "./.git/*" | head -1)
+            if [ -n "$FOUND" ] && [ "$FOUND" != "./project.yml" ]; then
+              SUB=$(dirname "$FOUND")
+              echo "→ 在 $SUB 找到，提到根目录"
               shopt -s dotglob nullglob
-              mv "$SUBDIR"/* . 2>/dev/null || true
-              rmdir "$SUBDIR" 2>/dev/null || true
+              mv "$SUB"/* . 2>/dev/null || true
+              rmdir "$SUB" 2>/dev/null || true
             fi
           fi
 
-          echo "=== 最终根目录 ==="
-          ls -la
-          echo ""
-          if [ -f "project.yml" ]; then
-            echo "✓ project.yml 已就位"
-            echo "  前 5 行："
-            head -5 project.yml
-          else
-            echo "::error::找不到 project.yml，仓库结构不对。当前目录内容："
+          if [ ! -f "project.yml" ]; then
+            echo "::error::找不到 project.yml"
+            echo "当前目录："
             ls -la
+            echo "=== 所有 yml 文件 ==="
+            find . -name "*.yml" -not -path "./.git/*" | head -20
             exit 1
           fi
-          if [ -f ".github/workflows/build.yml" ]; then
-            echo "✓ workflow 已就位"
-          fi
+          echo "✓ project.yml 就位"
+          head -6 project.yml
 
-      # ─────────────────────────────────────────
+      # ══════════════════════════════════════════════════
       - name: Show toolchain
         run: |
           xcodebuild -version
-          xcodebuild -showsdks | grep -i iphone || true
+          echo "---"
+          ls /Applications | grep -i xcode
 
-      # ─────────────────────────────────────────
       - name: Install XcodeGen
         run: |
           brew install xcodegen || brew upgrade xcodegen || true
           xcodegen --version
 
-      # ─────────────────────────────────────────
+      # ══════════════════════════════════════════════════
       - name: Fetch dependencies (ClearSword + XPF + ChOma)
         run: |
+          mkdir -p Vendor
           if [ -f setup.sh ]; then
             chmod +x setup.sh
             ./setup.sh || true
-          else
-            echo "→ 没有 setup.sh，手动拉依赖"
-            mkdir -p Vendor
+          fi
+          if [ ! -d "Vendor/ClearSword" ]; then
             git clone --depth 1 https://github.com/TheRealClarity/ClearSword.git Vendor/ClearSword || true
+          fi
+          if [ ! -d "Vendor/XPF" ]; then
             git clone --depth 1 https://github.com/opa334/XPF.git Vendor/XPF || true
+          fi
+          if [ ! -d "Vendor/ChOma" ]; then
             git clone --depth 1 https://github.com/opa334/ChOma.git Vendor/ChOma || true
           fi
-          echo ""
-          echo "=== Vendor 目录 ==="
-          ls -la Vendor/ 2>/dev/null || echo "Vendor 为空"
+          echo "=== Vendor ==="
+          ls -la Vendor/
 
-      # ─────────────────────────────────────────
+      # ══════════════════════════════════════════════════
       - name: Generate Xcode project
         run: |
           xcodegen generate --spec project.yml
           ls -la *.xcodeproj
 
-      # ─────────────────────────────────────────
+      # ══════════════════════════════════════════════════
       - name: Build
         run: |
           set -o pipefail
@@ -149,7 +165,6 @@ jobs:
             ENABLE_BITCODE=NO \
             build 2>&1 | tee "$RUNNER_TEMP/build.log"
 
-      # ─────────────────────────────────────────
       - name: Package IPA
         run: |
           APP=$(find "$RUNNER_TEMP/DD" -name "$SCHEME.app" -type d | head -1)
@@ -165,7 +180,6 @@ jobs:
           ls -lh "${EXPORT_NAME}.ipa"
           echo "IPA_PATH=$RUNNER_TEMP/${EXPORT_NAME}.ipa" >> $GITHUB_ENV
 
-      # ─────────────────────────────────────────
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
@@ -183,29 +197,16 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-      # ─────────────────────────────────────────
       - name: Summary OK
         if: success()
         run: |
           echo "## ✅ 编译成功" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "**在页面底部 Artifacts 下载 \`AXReplica-ipa\`**（是个 zip，解压得到 .ipa）" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "### 后续步骤" >> $GITHUB_STEP_SUMMARY
-          echo "1. 全能签签名 IPA" >> $GITHUB_STEP_SUMMARY
-          echo "2. 装机" >> $GITHUB_STEP_SUMMARY
-          echo "3. 用 ipsw 提取 kernelcache，通过「文件」App 放进 AXReplica 文件夹" >> $GITHUB_STEP_SUMMARY
-          echo "4. 开王者荣耀 → 切到 AXReplica → 点「启动透视」" >> $GITHUB_STEP_SUMMARY
+          echo "在 Artifacts 下载 **AXReplica-ipa**（zip，解压得到 .ipa）" >> $GITHUB_STEP_SUMMARY
 
       - name: Summary FAIL
         if: failure()
         run: |
           echo "## ❌ 编译失败" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "下载 **build-log** artifact 看完整日志，把 \`error:\` 开头的行发我。" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "常见原因：" >> $GITHUB_STEP_SUMMARY
-          echo "- 仓库结构不对（找不到 project.yml）" >> $GITHUB_STEP_SUMMARY
-          echo "- ClearSword / XPF 拉取失败" >> $GITHUB_STEP_SUMMARY
-          echo "- 第三方代码编译错误" >> $GITHUB_STEP_SUMMARY
-          echo "- 缺头文件路径" >> $GITHUB_STEP_SUMMARY
+          echo "下载 **build-log** 看完整日志。" >> $GITHUB_STEP_SUMMARY
