@@ -11,7 +11,7 @@
 // ── 全局状态：当前 attach 的进程 ──
 static struct {
     int         attached;
-    ProcHandle  proc;
+    AXProcHandle  proc;
     uint64_t    pmap;
     uint64_t    ttep;       // 根页表物理地址
 } g_mr = {0};
@@ -101,7 +101,7 @@ static uint64_t resolve_pa(uint64_t va)
     return pa;
 }
 
-int MemReaderAttach(const ProcHandle *h)
+int MemReaderAttach(const AXProcHandle *h)
 {
     memset(&g_mr, 0, sizeof(g_mr));
     if (!h || !KRWIsReady()) return 0;
