@@ -1,0 +1,187 @@
+name: Build IPA
+
+# 触发条件：
+#   · 推送到 main / master 分支
+#   · 手动触发（Actions 页面点 Run workflow）
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+env:
+  SCHEME: AXReplica
+  CONFIGURATION: Release
+  EXPORT_NAME: AXReplica
+
+jobs:
+  build:
+    name: Build unsigned IPA
+    runs-on: macos-14        # Apple Silicon runner，Xcode 15.x
+
+    steps:
+      # ─────────────────────────────────────────
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      # ─────────────────────────────────────────
+      # 关键步骤：如果仓库里是 zip 包（而不是解压后的源码），自动解压
+      - name: Extract uploaded archive (if any)
+        run: |
+          set -e
+          echo "=== 仓库根目录 ==="
+          ls -la
+          echo ""
+          FOUND=0
+          for z in *.zip; do
+            [ -f "$z" ] || continue
+            echo "→ 发现压缩包: $z"
+            unzip -o "$z" -d . || true
+            FOUND=1
+          done
+          if [ "$FOUND" = "1" ]; then
+            echo ""
+            echo "=== 解压后目录 ==="
+            ls -la
+          fi
+
+      # ─────────────────────────────────────────
+      # 兼容：如果项目在子目录 AXReplica/ 里，把它提上来
+      - name: Normalize project root
+        run: |
+          set -e
+          if [ ! -f "project.yml" ] && [ -f "AXReplica/project.yml" ]; then
+            echo "→ 项目在 AXReplica/ 子目录，提到根目录"
+            shopt -s dotglob
+            mv AXReplica/* .
+            rmdir AXReplica 2>/dev/null || true
+          fi
+          echo "=== 最终根目录 ==="
+          ls -la
+          echo ""
+          if [ -f "project.yml" ]; then
+            echo "✓ project.yml 已就位"
+          else
+            echo "::error::找不到 project.yml，仓库结构不对"
+            exit 1
+          fi
+          if [ -f ".github/workflows/build.yml" ]; then
+            echo "✓ workflow 已就位"
+          fi
+
+      # ─────────────────────────────────────────
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphone || true
+
+      # ─────────────────────────────────────────
+      - name: Install XcodeGen
+        run: |
+          brew install xcodegen || brew upgrade xcodegen || true
+          xcodegen --version
+
+      # ─────────────────────────────────────────
+      - name: Fetch dependencies (ClearSword + XPF + ChOma)
+        run: |
+          if [ -f setup.sh ]; then
+            chmod +x setup.sh
+            ./setup.sh || true
+          else
+            echo "→ 没有 setup.sh，手动拉依赖"
+            mkdir -p Vendor
+            git clone --depth 1 https://github.com/TheRealClarity/ClearSword.git Vendor/ClearSword || true
+            git clone --depth 1 https://github.com/opa334/XPF.git Vendor/XPF || true
+            git clone --depth 1 https://github.com/opa334/ChOma.git Vendor/ChOma || true
+          fi
+          echo ""
+          echo "=== Vendor 目录 ==="
+          ls -la Vendor/ 2>/dev/null || echo "Vendor 为空"
+
+      # ─────────────────────────────────────────
+      - name: Generate Xcode project
+        run: |
+          xcodegen generate --spec project.yml
+          ls -la *.xcodeproj
+
+      # ─────────────────────────────────────────
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project "$SCHEME.xcodeproj" \
+            -scheme "$SCHEME" \
+            -configuration "$CONFIGURATION" \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/DD" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            ENABLE_BITCODE=NO \
+            build 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      # ─────────────────────────────────────────
+      - name: Package IPA
+        run: |
+          APP=$(find "$RUNNER_TEMP/DD" -name "$SCHEME.app" -type d | head -1)
+          if [ -z "$APP" ]; then
+            echo "::error::找不到 .app"
+            exit 1
+          fi
+          echo "找到: $APP"
+          mkdir -p "$RUNNER_TEMP/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/Payload/"
+          cd "$RUNNER_TEMP"
+          zip -qry "${EXPORT_NAME}.ipa" Payload
+          ls -lh "${EXPORT_NAME}.ipa"
+          echo "IPA_PATH=$RUNNER_TEMP/${EXPORT_NAME}.ipa" >> $GITHUB_ENV
+
+      # ─────────────────────────────────────────
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: AXReplica-ipa
+          path: ${{ env.IPA_PATH }}
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: ${{ runner.temp }}/build.log
+          retention-days: 7
+          if-no-files-found: ignore
+
+      # ─────────────────────────────────────────
+      - name: Summary OK
+        if: success()
+        run: |
+          echo "## ✅ 编译成功" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**在页面底部 Artifacts 下载 \`AXReplica-ipa\`**（是个 zip，解压得到 .ipa）" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### 后续步骤" >> $GITHUB_STEP_SUMMARY
+          echo "1. 全能签签名 IPA" >> $GITHUB_STEP_SUMMARY
+          echo "2. 装机" >> $GITHUB_STEP_SUMMARY
+          echo "3. 用 ipsw 提取 kernelcache，通过「文件」App 放进 AXReplica 文件夹" >> $GITHUB_STEP_SUMMARY
+          echo "4. 开王者荣耀 → 切到 AXReplica → 点「启动透视」" >> $GITHUB_STEP_SUMMARY
+
+      - name: Summary FAIL
+        if: failure()
+        run: |
+          echo "## ❌ 编译失败" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "下载 **build-log** artifact 看完整日志，把 \`error:\` 开头的行发我。" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "常见原因：" >> $GITHUB_STEP_SUMMARY
+          echo "- 仓库结构不对（找不到 project.yml）" >> $GITHUB_STEP_SUMMARY
+          echo "- ClearSword / XPF 拉取失败" >> $GITHUB_STEP_SUMMARY
+          echo "- 第三方代码编译错误" >> $GITHUB_STEP_SUMMARY
+          echo "- 缺头文件路径" >> $GITHUB_STEP_SUMMARY
