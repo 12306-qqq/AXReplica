@@ -16,7 +16,7 @@ env:
 jobs:
   build:
     name: Build unsigned IPA
-    runs-on: macos-14        # Apple Silicon runner，Xcode 15.x
+    runs-on: macos-latest     # Apple Silicon runner（macos-14 标签在当前账号不可用）
 
     steps:
       # ─────────────────────────────────────────
