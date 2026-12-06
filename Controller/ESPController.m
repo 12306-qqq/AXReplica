@@ -15,6 +15,22 @@
 #import <QuartzCore/QuartzCore.h>
 #import <UIKit/UIKit.h>
 
+// ── stderr 日志桥接（C 函数，发给当前 ESPController）──
+static __weak ESPController *g_logTarget = nil;
+
+static void AXLogBridge(const char *line)
+{
+    if (!line || !g_logTarget) return;
+    NSString *s = [NSString stringWithUTF8String:line];
+    if (!s) return;
+    void (^handler)(NSString *) = g_logTarget.logHandler;
+    if (handler) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            handler(s);
+        });
+    }
+}
+
 @interface ESPController ()
 @property (nonatomic, assign) ESPControllerState state;
 @property (nonatomic, copy)   NSString *statusText;
@@ -73,17 +89,10 @@
 
     // ★ 第一步：把所有 stderr（含 ClearSword 的 LOG）重定向到文件 + UI
     //    这样即使手机 panic 重启，日志也已经落盘了
+    g_logTarget = self;
     NSString *docs = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
     NSString *logPath = [docs stringByAppendingPathComponent:@"exploit.log"];
-    __weak typeof(self) weakSelf = self;
-    AXLogRedirectStart([logPath UTF8String], ^(const char *line) {
-        NSString *s = [NSString stringWithUTF8String:line];
-        if (s && weakSelf.logHandler) {
-            dispatch_async(dispatch_get_main_queue(), ^{
-                weakSelf.logHandler(s);
-            });
-        }
-    });
+    AXLogRedirectStart([logPath UTF8String], AXLogBridge);
     [self log:@"日志文件: %@", logPath];
     [self log:@"=== 开始 exploit ==="];
 
