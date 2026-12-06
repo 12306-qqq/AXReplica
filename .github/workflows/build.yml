@@ -34,6 +34,18 @@ jobs:
           ls -la
           echo ""
 
+          # ⚠ 关键保护：如果 project.yml 已经存在，说明源码已经直接上传，
+          #   绝对不能再解压任何归档（否则会用旧版本覆盖新文件）
+          if [ -f "project.yml" ]; then
+            echo "✓ project.yml 已存在，跳过所有解压步骤"
+            echo ""
+            echo "=== 现有源码 ==="
+            find . -maxdepth 2 -type f \( -name "*.h" -o -name "*.c" -o -name "*.m" -o -name "*.yml" \) \
+              -not -path "./.git/*" | sort | head -40
+            exit 0
+          fi
+
+          echo "→ 根目录没有 project.yml，尝试从归档还原…"
           restored=0
 
           # ── 方式 a：base64 ──
