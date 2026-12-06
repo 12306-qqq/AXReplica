@@ -135,19 +135,14 @@
         return;
     }
 
-    // kernelcache 路径：优先沙盒 Documents，其次 Bundle
+    // kernelcache 是可选的：ClearSword 自己找内核符号，不需要它。
+    // 只有在用户想用 XPF 做符号解析时才需要。
     NSString *kc = [self locateKernelcache];
-    if (!kc) {
-        UIAlertController *a = [UIAlertController
-            alertControllerWithTitle:@"缺少 kernelcache"
-                             message:@"请把 kernelcache 文件放到 App 的 Documents 目录，\n或者打包进 App Bundle（Resources/kernelcache）。"
-                      preferredStyle:UIAlertControllerStyleAlert];
-        [a addAction:[UIAlertAction actionWithTitle:@"知道了" style:UIAlertActionStyleDefault handler:nil]];
-        [self presentViewController:a animated:YES completion:nil];
-        return;
+    if (kc) {
+        [self appendLog:[NSString stringWithFormat:@"kernelcache: %@", kc]];
+    } else {
+        [self appendLog:@"kernelcache: 未提供（ClearSword 会自己找符号，可以继续）"];
     }
-
-    [self appendLog:[NSString stringWithFormat:@"kernelcache: %@", kc]];
     [self onStyleChanged];
 
     // 后台线程启动（exploit 会阻塞几秒）
